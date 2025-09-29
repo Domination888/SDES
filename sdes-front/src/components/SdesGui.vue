@@ -40,14 +40,37 @@
 
     <div>
       <h3>暴力破解（示例：传入一对明/密字节）</h3>
-      <label>Plain (0-255)：</label><input v-model.number="bfPlain" />
-      <label>Cipher (0-255)：</label><input v-model.number="bfCipher" />
-      <label>线程数：</label><input v-model.number="bfThreads" />
-      <button @click="doBruteForce">开始暴力破解</button>
-      <div v-if="bfResult">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <label>Plain (0-255)：</label><input v-model.number="bfPlain" />
+        <label>Cipher (0-255)：</label><input v-model.number="bfCipher" />
+        <label>线程数：</label><input v-model.number="bfThreads" style="width:70px"/>
+        <button @click="doBruteForce" :disabled="loading">开始暴力破解</button>
+        <button @click="clearBrute" :disabled="loading">清除结果</button>
+      </div>
+
+      <div v-if="loading" style="margin-top:8px">破解中... 请稍候（通常很快）</div>
+      <div v-if="error" style="color:red;margin-top:8px">错误：{{ error }}</div>
+
+      <div v-if="bfResult" style="margin-top:12px">
         <p>耗时 (ms)： {{ bfResult.durationMillis }}</p>
         <p>尝试次数： {{ bfResult.attempts }}</p>
-        <p>匹配到的密钥： <span v-for="k in bfResult.foundKeys" :key="k">{{k}} </span></p>
+        <h4>匹配到的密钥 (key10 / k1 / k2)</h4>
+        <table border="1" cellpadding="6">
+          <thead>
+            <tr><th>#</th><th>key10</th><th>k1</th><th>k2</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="(item, idx) in bfResult.found" :key="item.key10 + '-' + idx">
+              <td>{{ idx + 1 }}</td>
+              <td>{{ item.key10 }}</td>
+              <td>{{ item.k1 }}</td>
+              <td>{{ item.k2 }}</td>
+            </tr>
+            <tr v-if="bfResult.found.length === 0">
+              <td colspan="4">未找到匹配密钥（请确认明/密对正确）</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
@@ -67,57 +90,105 @@ export default {
       bfPlain: 65,
       bfCipher: 0,
       bfThreads: 4,
-      bfResult: null
+      bfResult: null,
+      loading: false,
+      error: null
     };
   },
   methods: {
     async encryptByte() {
-      const res = await fetch("/api/sdes/encryptByte", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plain: this.plainByte, key: this.key })
-      });
-      const d = await res.json();
-      this.byteResult = `cipher=${d.cipherValue} bits=${d.cipherBits}`;
+      try {
+        this.error = null;
+        const res = await fetch("/api/sdes/encryptByte", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plain: this.plainByte, key: this.key })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        this.byteResult = `cipher=${d.cipherValue} bits=${d.cipherBits}`;
+      } catch (e) {
+        this.error = e.message;
+      }
     },
     async decryptByte() {
-      const res = await fetch("/api/sdes/decryptByte", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cipher: this.plainByte, key: this.key })
-      });
-      const d = await res.json();
-      this.byteResult = `plain=${d.plainValue} bits=${d.plainBits}`;
+      try {
+        this.error = null;
+        const res = await fetch("/api/sdes/decryptByte", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cipher: this.plainByte, key: this.key })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        this.byteResult = `plain=${d.plainValue} bits=${d.plainBits}`;
+      } catch (e) {
+        this.error = e.message;
+      }
     },
     async encryptAscii() {
-      const res = await fetch("/api/sdes/encryptAscii", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plain: this.plainText, key: this.key })
-      });
-      const d = await res.json();
-      this.cipherBase64 = d.cipherBase64;
-      this.cipherBits = d.cipherBits;
-      this.decryptedText = null;
+      try {
+        this.error = null;
+        const res = await fetch("/api/sdes/encryptAscii", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plain: this.plainText, key: this.key })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        this.cipherBase64 = d.cipherBase64;
+        this.cipherBits = d.cipherBits;
+        this.decryptedText = null;
+      } catch (e) {
+        this.error = e.message;
+      }
     },
     async decryptAscii() {
-      const res = await fetch("/api/sdes/decryptAscii", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cipherBase64: this.cipherBase64, key: this.key })
-      });
-      const d = await res.json();
-      this.decryptedText = d.plain;
+      try {
+        this.error = null;
+        const res = await fetch("/api/sdes/decryptAscii", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cipherBase64: this.cipherBase64, key: this.key })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        this.decryptedText = d.plain;
+      } catch (e) {
+        this.error = e.message;
+      }
     },
     async doBruteForce() {
-      const pairs = [{ plain: this.bfPlain, cipher: this.bfCipher }];
-      const res = await fetch("/api/sdes/bruteforce", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pairs: pairs, threads: this.bfThreads })
-      });
-      const d = await res.json();
-      this.bfResult = d;
+      try {
+        this.error = null;
+        this.loading = true;
+        this.bfResult = null;
+        const pairs = [{ plain: this.bfPlain, cipher: this.bfCipher }];
+        const res = await fetch("/api/sdes/bruteforce", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pairs: pairs, threads: this.bfThreads })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+
+        // 兼容后端返回字段名：found 或 foundKeys
+        const found = d.found || d.foundKeys || [];
+
+        this.bfResult = {
+          durationMillis: d.durationMillis ?? 0,
+          attempts: d.attempts ?? 1024,
+          found: Array.isArray(found) ? found : []
+        };
+      } catch (e) {
+        this.error = e.message;
+      } finally {
+        this.loading = false;
+      }
+    },
+    clearBrute() {
+      this.bfResult = null;
+      this.error = null;
     }
   }
 }
@@ -127,4 +198,5 @@ export default {
 .sdes-gui { padding: 12px; font-family: Arial; }
 input { margin: 6px; }
 textarea { width: 100%; }
+table { border-collapse: collapse; margin-top:8px }
 </style>

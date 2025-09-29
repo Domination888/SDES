@@ -79,8 +79,6 @@ public class SDesController {
     /** 暴力破解：输入一个或多个明密文对（JSON list），线程数 */
     @PostMapping("/bruteforce")
     public Map<String,Object> bruteForce(@RequestBody Map<String,Object> body) throws Exception {
-        // body example:
-        // { "pairs": [ {"plain":65,"cipher":23}, {"plain":66,"cipher":200} ], "threads":4 }
         List<Map<String,Object>> pairs = (List<Map<String,Object>>) body.get("pairs");
         int threads = (int) body.getOrDefault("threads", 4);
 
@@ -94,7 +92,7 @@ public class SDesController {
         SDesService.BruteForceResult res = SDesService.bruteForceSingleBytePairs(pairList, threads);
 
         Map<String,Object> r = new HashMap<>();
-        r.put("foundKeys", res.foundKeys);
+        r.put("found", res.foundKeys); // 每项包含 key10, k1, k2
         r.put("durationMillis", res.duration.toMillis());
         r.put("attempts", res.attempts);
         return r;

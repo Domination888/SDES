@@ -72,61 +72,73 @@ public class SDesService {
 
     // ----------------- 暴力破解 -----------------
     public static class BruteForceResult {
-        public List<String> foundKeys = new ArrayList<>();
+        // foundKeys: 每个 entry 是 Map<String,String> 包括 key10, k1, k2
+        public List<Map<String,String>> foundKeys = new ArrayList<>();
         public Duration duration;
         public long attempts;
     }
 
     /**
-     * 暴力破解：给定若干明/密文字节对（每对长度为1字节），尝试所有 1024 个 10-bit 密钥
-     * 支持多线程（线程数由 param 指定）
-     * 返回匹配到的所有 key (二进制字符串形式)
+     * 暴力破解（改进版）
+     * plainCipherPairs: List<int[]> 每个元素是 {plainByte, cipherByte}
+     * threadCount: 使用线程数
      */
     public static BruteForceResult bruteForceSingleBytePairs(List<int[]> plainCipherPairs, int threadCount) throws InterruptedException, ExecutionException {
         Instant start = Instant.now();
-        final long TOTAL_KEYS = 1<<10; // 1024
+        final int TOTAL_KEYS = 1 << 10; // 1024
         ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, threadCount));
-        List<Future<List<String>>> futures = new ArrayList<>();
+        List<Future<List<Map<String,String>>>> futures = new ArrayList<>();
 
-        // 将密钥空间切分给任务
-        int chunk = 64; // 每个任务尝试多少 key（可调整）
-        for (int base=0; base<TOTAL_KEYS; base+=chunk) {
+        final int chunk = 64; // 每个任务尝试的密钥数量，可调
+
+        for (int base = 0; base < TOTAL_KEYS; base += chunk) {
             final int from = base;
-            final int to = (int)Math.min(TOTAL_KEYS, base+chunk);
+            final int to = Math.min(TOTAL_KEYS, base + chunk);
             futures.add(pool.submit(() -> {
-                List<String> localMatches = new ArrayList<>();
+                List<Map<String,String>> localMatches = new ArrayList<>();
                 for (int k = from; k < to; k++) {
-                    String keyStr = String.format("%10s", Integer.toBinaryString(k)).replace(' ', '0');
-                    int[] keyBits = SDes.keyStringToBits(keyStr);
+                    // 这里确保 keyStr 固定 10 位
+                    String key10 = String.format("%10s", Integer.toBinaryString(k & 0x3FF)).replace(' ', '0');
+                    int[] keyBits = SDes.keyStringToBits(key10);
+
                     boolean ok = true;
                     for (int[] pair : plainCipherPairs) {
                         int p = pair[0];
                         int c = pair[1];
-                        int enc = encryptByte(p, keyBits);
-                        if (enc != c) {
-                            ok = false; break;
-                        }
+                        int enc = SDesService.encryptByte(p, keyBits);
+                        if (enc != c) { ok = false; break; }
                     }
-                    if (ok) localMatches.add(keyStr);
+
+                    if (ok) {
+                        // 计算子密钥 k1,k2 (请确保 SDes.generateSubKeys 为 public static)
+                        int[][] subKeys = SDes.generateSubKeys(keyBits); // subKeys[0] = k1, subKeys[1] = k2
+                        String k1 = SDes.bitsToString(subKeys[0]); // 8-bit string
+                        String k2 = SDes.bitsToString(subKeys[1]);
+
+                        Map<String,String> entry = new HashMap<>();
+                        entry.put("key10", key10); // 主密钥（10位）
+                        entry.put("k1", k1);       // 子密钥1（8位）
+                        entry.put("k2", k2);       // 子密钥2（8位）
+                        localMatches.add(entry);
+                    }
                 }
                 return localMatches;
             }));
         }
 
-        List<String> allMatches = new ArrayList<>();
-        long attempts = 0;
-        for (Future<List<String>> f : futures) {
-            List<String> part = f.get();
-            allMatches.addAll(part);
-            attempts += chunk; // 近似计数
+        List<Map<String,String>> allMatches = new ArrayList<>();
+        for (Future<List<Map<String,String>>> f : futures) {
+            List<Map<String,String>> part = f.get();
+            if (part != null) allMatches.addAll(part);
         }
 
         pool.shutdownNow();
         Instant end = Instant.now();
-        BruteForceResult result = new BruteForceResult();
-        result.foundKeys = allMatches;
-        result.duration = Duration.between(start, end);
-        result.attempts = TOTAL_KEYS; // 精确
-        return result;
+
+        BruteForceResult res = new BruteForceResult();
+        res.foundKeys = allMatches;
+        res.duration = Duration.between(start, end);
+        res.attempts = TOTAL_KEYS;
+        return res;
     }
 }
